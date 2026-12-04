@@ -1,0 +1,49 @@
+---
+name: Refresh chart-aware routing preview
+
+on:
+  push:
+    branches: [preview/bundle-1.48.7-20261204]
+
+jobs:
+  refresh:
+    name: Refresh and qualify ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: debian12-arm64
+            target: bookworm-arm64
+            image: arm64v8/debian:bookworm
+            runner: ubuntu-24.04-arm
+            uname: aarch64
+            machine: AArch64
+            sha256: f39ccd81bb2b458901ee14b36f858bc42f5e3f1842c169302d67b95ac43d7d7a
+          - platform: debian12-x86_64
+            target: bookworm
+            image: debian:bookworm
+            runner: ubuntu-24.04
+            uname: x86_64
+            machine: Advanced Micro Devices X86-64
+            sha256: 34e61056d8b2c34df97f4521056b10166e6f7c906900b2e2523379ab73282e9e
+          - platform: debian13-x86_64
+            target: trixie
+            image: debian:trixie
+            runner: ubuntu-24.04
+            uname: x86_64
+            machine: Advanced Micro Devices X86-64
+            sha256: 26891328b2fd634dc2de16ba5bd2c53e1369cf6b02413e651420c8d35be879aa
+    uses: ./.github/workflows/assemble-external-control-demo.yml
+    with:
+      platform: ${{ matrix.platform }}
+      target: ${{ matrix.target }}
+      image: ${{ matrix.image }}
+      runner: ${{ matrix.runner }}
+      expected_uname: ${{ matrix.uname }}
+      expected_machine: ${{ matrix.machine }}
+      parallel_jobs: '3'
+      release_date: '2026-12-04'
+      core_run_id: ''
+      published_bundle_sha256: ${{ matrix.sha256 }}
+      routing_revision: e51d16b6a81893ef860deda69ac94237a2575086
+      routing_version: '1.48.7'

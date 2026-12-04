@@ -31,6 +31,14 @@ on:
       core_run_id:
         type: string
         required: true
+      published_bundle_sha256:
+        type: string
+      routing_revision:
+        type: string
+        default: 576702cc213ad2c66f0fa8016e4275b8a0016e3f
+      routing_version:
+        type: string
+        default: '1.44.3'
       reuse_arm64_companions:
         type: boolean
         default: false
@@ -53,6 +61,7 @@ jobs:
       EXPECTED_UNAME: ${{ inputs.expected_uname }}
       EXPECTED_ELF_MACHINE: ${{ inputs.expected_machine }}
       EXTERNAL_CONTROL_DEMO_DATE: ${{ inputs.release_date }}
+      EXPECTED_ROUTING_VERSION: ${{ inputs.routing_version }}
       DEMO_ARCHIVE: OpenCPN-External-Control-Demo-${{ inputs.release_date }}-${{ inputs.platform }}
     steps:
       - name: Bootstrap checkout requirements
@@ -91,7 +100,7 @@ jobs:
           "$build_venv/bin/python" -m pip install \
             'build==1.2.2.post1' 'packaging==25.0' 'setuptools==80.9.0' 'wheel==0.45.1'
       - uses: actions/download-artifact@v4
-        if: ${{ inputs.candidate_run_id == '' }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' }}
         with:
           name: opencpn-external-control-core-${{ inputs.platform }}
           path: inputs/core
@@ -99,7 +108,7 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ inputs.core_run_id }}
       - name: Reuse verified ARM64 companion archives
-        if: ${{ inputs.candidate_run_id == '' && inputs.reuse_arm64_companions }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' && inputs.reuse_arm64_companions }}
         run: |
           test "$DEMO_PLATFORM" = debian12-arm64
           base=OpenCPN-External-Control-Demo-2026-11-23-debian12-arm64
@@ -120,7 +129,7 @@ jobs:
             cp "$previous/assets/$name-external-control-demo-$DEMO_PLATFORM.tar.gz" "inputs/plugins/$name.tar.gz"
           done
       - name: Fetch exact qualified plug-in and o-charts runtime packages
-        if: ${{ inputs.candidate_run_id == '' && !inputs.reuse_arm64_companions }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' && !inputs.reuse_arm64_companions }}
         run: |
           mkdir -p inputs/plugins
           case "$DEMO_PLATFORM" in
@@ -149,7 +158,7 @@ jobs:
           printf '%s  %s\n' "$polar_sha256" inputs/plugins/polar.tar.gz \
             "$ocharts_sha256" inputs/plugins/ocharts-official.tar.gz | sha256sum --check
       - name: Build and test exact fixed xGRIB source
-        if: ${{ inputs.candidate_run_id == '' }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' }}
         run: |
           git clone --filter=blob:none --recurse-submodules \
             https://github.com/pob220/xgrib_pi.git inputs/xgrib_pi
@@ -165,14 +174,18 @@ jobs:
           test -n "$xgrib_archive"
           cp "$xgrib_archive" inputs/plugins/xgrib.tar.gz
       - name: Build and test exact chart-aware xWeatherRouting source
+        shell: bash
         if: ${{ inputs.candidate_run_id == '' }}
         env:
           CIRCLE_PROJECT_REPONAME: xweather_routing_pi
           WEATHER_ROUTING_CI_XWEATHER: 'true'
+          ROUTING_REVISION: ${{ inputs.routing_revision }}
         run: |
           git clone --filter=blob:none --recurse-submodules \
             https://github.com/pob220/weather_routing_pi.git inputs/xweather_routing_pi
-          git -C inputs/xweather_routing_pi checkout 576702cc213ad2c66f0fa8016e4275b8a0016e3f
+          [[ "$ROUTING_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git -C inputs/xweather_routing_pi checkout --detach "$ROUTING_REVISION"
+          mkdir -p inputs/plugins
           git -C inputs/xweather_routing_pi submodule update --init --recursive
           inputs/xweather_routing_pi/ci/build-linux-catalogue.sh \
             inputs/xweather_routing_pi inputs/xweather-build
@@ -181,7 +194,7 @@ jobs:
           test -n "$xweather_archive"
           cp "$xweather_archive" inputs/plugins/xweather.tar.gz
       - name: Build exact o-charts chart-safety provider
-        if: ${{ inputs.candidate_run_id == '' && !inputs.reuse_arm64_companions }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' && !inputs.reuse_arm64_companions }}
         run: |
           git clone --filter=blob:none --recurse-submodules \
             https://github.com/pob220/o-charts_pi.git inputs/o-charts_pi
@@ -193,7 +206,7 @@ jobs:
             inputs/plugins/ocharts-preview.tar.gz \
             "$EXPECTED_ELF_MACHINE"
       - name: Build and test exact upgraded Climatology source
-        if: ${{ inputs.candidate_run_id == '' && !inputs.reuse_arm64_companions }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' && !inputs.reuse_arm64_companions }}
         run: |
           git clone --filter=blob:none https://github.com/pob220/climatology_pi.git inputs/climatology_pi
           git -C inputs/climatology_pi checkout 9752389a18c996395de958c27608e260cd9d58bb
@@ -203,7 +216,7 @@ jobs:
             inputs/plugins/climatology.tar.gz \
             "$EXPECTED_ELF_MACHINE"
       - name: Build and test exact upgraded Celestial Navigation source
-        if: ${{ inputs.candidate_run_id == '' && !inputs.reuse_arm64_companions }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' && !inputs.reuse_arm64_companions }}
         env:
           GIT_LFS_SKIP_SMUDGE: '1'
         run: |
@@ -226,12 +239,12 @@ jobs:
             inputs/plugins/celestial-navigation.tar.gz \
             "$EXPECTED_ELF_MACHINE"
       - name: Check out exact Scheduler source
-        if: ${{ inputs.candidate_run_id == '' }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' }}
         run: |
           git clone https://github.com/pob220/opencpn-scheduler.git inputs/opencpn-scheduler
           git -C inputs/opencpn-scheduler checkout 539e1e80a00aa2ca0df0853fc9ebd0f4c8bffa9e
       - name: Assemble isolated bundle
-        if: ${{ inputs.candidate_run_id == '' }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' }}
         run: |
           core_installer=$(find inputs/core/package -maxdepth 1 -type f -name '*.sh' -print -quit)
           test -n "$core_installer"
@@ -248,6 +261,15 @@ jobs:
               inputs/plugins/celestial-navigation.tar.gz \
               inputs/opencpn-scheduler \
               candidate "$DEMO_PLATFORM" "$EXPECTED_UNAME"
+      - name: Refresh the qualified published bundle
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 != '' }}
+        env:
+          PUBLISHED_SHA256: ${{ inputs.published_bundle_sha256 }}
+          ROUTING_REVISION: ${{ inputs.routing_revision }}
+        run: |
+          tools/external-control-demo/refresh-routing.sh \
+            "$DEMO_PLATFORM" "$DEMO_ARCHIVE" "$PUBLISHED_SHA256" \
+            "$ROUTING_REVISION" candidate
       - name: Download existing candidate for qualification
         if: ${{ inputs.candidate_run_id != '' }}
         uses: actions/download-artifact@v4

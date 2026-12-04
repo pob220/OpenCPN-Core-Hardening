@@ -240,7 +240,7 @@ for import_attempt in 1 2; do
       fail "private plugin import $import_attempt failed"
     }
 done
-python3 - "$install_dir" "${routing_archives[0]}" <<'PY'
+python3 - "$install_dir" "${routing_archives[0]}" "${EXPECTED_ROUTING_VERSION:-1.44.3}" <<'PY'
 from pathlib import Path
 import hashlib
 import sys
@@ -250,9 +250,9 @@ import xml.etree.ElementTree as ET
 root = Path(sys.argv[1])
 prefix = root / 'usr/local'
 records = root / 'config/plugins/install_data'
-assert (records / 'xweatherrouting.version').read_text().strip() == '1.44.3'
+assert (records / 'xweatherrouting.version').read_text().strip() == sys.argv[3]
 metadata = ET.parse(records / 'imports/xweatherrouting.xml').getroot()
-assert metadata.findtext('version').strip() == '1.44.3'
+assert metadata.findtext('version').strip() == sys.argv[3]
 installed = prefix / 'lib/opencpn/libxweather_routing_pi.so'
 with tarfile.open(sys.argv[2]) as archive:
     libraries = [m for m in archive.getmembers()
@@ -322,7 +322,7 @@ if [[ ${RUN_GUI_SMOKE:-0} == 1 ]]; then
     echo 'The isolated External Control Demo API did not become ready.' >&2
     exit 1
   fi
-  python3 - "$install_dir" <<'PY'
+  python3 - "$install_dir" "${EXPECTED_ROUTING_VERSION:-1.44.3}" <<'PY'
 from pathlib import Path
 import sys
 
@@ -333,7 +333,7 @@ searches = [line.split('PluginLoader: loading plugins from ', 1)[1].strip()
             for line in log.splitlines() if 'PluginLoader: loading plugins from ' in line]
 assert searches and all(path == str(plugin_dir) for path in searches), searches
 assert f'Loading PlugIn: {plugin_dir}/libxweather_routing_pi.so' in log
-assert 'WR_BUILD version=1.44.3 api=1.21' in log
+assert f'WR_BUILD version={sys.argv[2]} api=1.21' in log
 data_paths = [line for line in log.splitlines() if 'Using plugin data path:' in line]
 assert data_paths and all('/.local/' not in line for line in data_paths), data_paths
 print('Imported xWeatherRouting loaded after restart; ordinary plugin paths excluded.')
