@@ -75,6 +75,25 @@ content = content[:start] + (
 ) + content[end:]
 assert "1.44.3" not in content
 readme.write_text(content)
+
+guide = root / "docs/CHART-AWARE-ROUTING-PREVIEW.md"
+content = guide.read_text().replace(
+    "## Current refresh — 25 November 2026, xWeatherRouting 1.44.3",
+    "## Current refresh — 4 December 2026, xWeatherRouting 1.48.7",
+).replace(
+    "The current package combines the chart-aware preview host with xWeatherRouting\n"
+    "1.44.3 and the o-charts 2.2.5 provider,",
+    "The current package combines the chart-aware preview host with xWeatherRouting\n"
+    "1.48.7 and the o-charts 2.2.5 provider,",
+)
+content = content.replace(
+    "Meridian can be selected on its own or enabled separately in Auto and All,\n"
+    "after Atlas. It starts unticked. Test it with the same GRIB, polar, departure,",
+    "Meridian can be selected on its own. Fresh profiles enable it alongside\n"
+    "the other methods in Auto and All. Test with the same GRIB, polar, departure,",
+)
+assert "## Current refresh — 4 December 2026, xWeatherRouting 1.48.7" in content
+guide.write_text(content)
 PYTHON
 
 tar -C "$output_dir" -czf "$output_dir/$bundle_name.tar.gz" "$bundle_name"

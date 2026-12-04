@@ -5,6 +5,10 @@ on:
   push:
     branches: [preview/bundle-1.48.7-20261204]
 
+concurrency:
+  group: refresh-chart-aware-routing-preview
+  cancel-in-progress: true
+
 jobs:
   refresh:
     name: Refresh and qualify ${{ matrix.platform }}
