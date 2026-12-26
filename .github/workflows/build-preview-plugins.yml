@@ -1,0 +1,60 @@
+name: Build Debian preview plugins
+on:
+  push:
+    branches: [preview/bundle-20261226]
+    paths:
+      - .github/workflows/build-preview-plugins.yml
+      - ci/external-control-demo/build-preview-plugins.sh
+      - ci/external-control-demo/package-celestial-linux.sh
+      - ci/external-control-demo/package-climatology-linux.sh
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [debian12-x86_64, debian12-arm64, debian13-x86_64]
+        group: [routing, forecast, companions]
+        include:
+          - platform: debian12-x86_64
+            target: bookworm
+            image: debian:bookworm
+            runner: ubuntu-24.04
+            machine: Advanced Micro Devices X86-64
+          - platform: debian12-arm64
+            target: bookworm-arm64
+            image: arm64v8/debian:bookworm
+            runner: ubuntu-24.04-arm
+            machine: AArch64
+          - platform: debian13-x86_64
+            target: trixie
+            image: debian:trixie
+            runner: ubuntu-24.04
+            machine: Advanced Micro Devices X86-64
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 90
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      OCPN_TARGET: ${{ matrix.target }}
+      EXPECTED_ELF_MACHINE: ${{ matrix.machine }}
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - run: |
+          echo 'Acquire::Retries "4";' > /etc/apt/apt.conf.d/80-retries
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ci/external-control-demo/build-preview-plugins.sh "${{ matrix.group }}"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-${{ matrix.group }}
+          path: inputs/plugins/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
