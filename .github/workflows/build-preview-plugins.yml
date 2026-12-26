@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/build-preview-plugins.yml
       - ci/external-control-demo/build-preview-plugins.sh
+      - ci/external-control-demo/xgrib-provider-061.patch
       - ci/external-control-demo/package-celestial-linux.sh
       - ci/external-control-demo/package-climatology-linux.sh
 permissions:
@@ -15,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [debian12-x86_64, debian12-arm64, debian13-x86_64]
-        group: [routing, forecast, companions]
+        group: ${{ fromJSON(contains(github.event.head_commit.message, '[forecast only]') && '["forecast"]' || contains(github.event.head_commit.message, '[companions only]') && '["companions"]' || contains(github.event.head_commit.message, '[routing only]') && '["routing"]' || '["routing","forecast","companions"]') }}
         include:
           - platform: debian12-x86_64
             target: bookworm

@@ -23,6 +23,7 @@ routing)
   ;;
 forecast)
   fetch pob220/xgrib_pi xgrib_pi 180647569dbd006fceaed19fb79cb39d0f2c8bc7
+  git -C xgrib_pi apply "$PWD/../ci/external-control-demo/xgrib-provider-061.patch"
   test "$(git -C xgrib_pi/generator rev-parse HEAD)" = 76843f89c562af2c82ab962d10059bcb218b140f
   sh xgrib_pi/ci/install-debian-build-deps.sh
   xgrib_pi/ci/build-linux-catalogue.sh "$PWD/xgrib_pi" "$PWD/xgrib-build" "$PWD/xgrib-stage" "$PWD/xgrib-artifacts"
