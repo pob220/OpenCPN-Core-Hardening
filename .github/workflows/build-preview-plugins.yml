@@ -6,6 +6,7 @@ on:
       - .github/workflows/build-preview-plugins.yml
       - ci/external-control-demo/build-preview-plugins.sh
       - ci/external-control-demo/xgrib-provider-061.patch
+      - ci/external-control-demo/celestial-2919-debian.patch
       - ci/external-control-demo/package-celestial-linux.sh
       - ci/external-control-demo/package-climatology-linux.sh
 permissions:

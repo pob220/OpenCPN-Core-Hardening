@@ -1,0 +1,143 @@
+diff --git a/src/UtcDateTime.h b/src/UtcDateTime.h
+index a809a4f..95f1ae6 100644
+--- a/src/UtcDateTime.h
++++ b/src/UtcDateTime.h
+@@ -6,6 +6,7 @@
+ #include <cmath>
+ #include <ctime>
+ #include <array>
++#include <cstdint>
+ 
+ #include <wx/datetime.h>
+ #include <wx/string.h>
+@@ -58,9 +59,22 @@ inline wxDateTime ToInstant(const wxDateTime& utcFields) {
+ #ifdef __OCPN__ANDROID__
+   return utcFields;
+ #else
+-  wxDateTime instant = CopyFields(utcFields);
+-  instant.MakeFromUTC();
+-  return instant;
++  // Interpret the recorded calendar fields directly as UTC. wxWidgets 3.2's
++  // MakeFromUTC can apply a spurious DST hour beyond 2038, even with TZ=UTC.
++  // Gregorian days since 1970-01-01 avoid local timezone/DST rules entirely.
++  const auto f = utcFields.GetTm();
++  const int month = int(f.mon) + 1;
++  const int year = f.year - (month <= 2);
++  const std::int64_t era = (year >= 0 ? year : year - 399) / 400;
++  const unsigned yearOfEra = static_cast<unsigned>(year - era * 400);
++  const unsigned dayOfYear =
++      (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + f.mday - 1;
++  const unsigned dayOfEra = yearOfEra * 365 + yearOfEra / 4 -
++                           yearOfEra / 100 + dayOfYear;
++  const std::int64_t days = era * 146097 + dayOfEra - 719468;
++  const std::int64_t milliseconds =
++      ((days * 24 + f.hour) * 60 + f.min) * 60000 + f.sec * 1000 + f.msec;
++  return wxDateTime(wxLongLong(milliseconds));
+ #endif
+ }
+ inline wxDateTime FromInstant(const wxDateTime& instant) {
+@@ -68,7 +82,8 @@ inline wxDateTime FromInstant(const wxDateTime& instant) {
+ #ifdef __OCPN__ANDROID__
+   return instant;
+ #else
+-  return CopyFields(instant.ToUTC());
++  const auto f = instant.GetTm(wxDateTime::UTC);
++  return wxDateTime(f.mday, f.mon, f.year, f.hour, f.min, f.sec, f.msec);
+ #endif
+ }
+ inline bool ParseUtc(const wxString& text, wxDateTime* value) {
+diff --git a/test/CMakeLists.txt b/test/CMakeLists.txt
+index 6b03158..5208da6 100644
+--- a/test/CMakeLists.txt
++++ b/test/CMakeLists.txt
+@@ -168,6 +168,7 @@ target_compile_definitions(celestial_tests
+         LUNAR_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lunar-fixtures/references"
+         USE_MOCK_DEFS
+         CMAKE_BINARY_DIR="${CMAKE_BINARY_DIR}"
++        CELESTIAL_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+         TESTDATA="${CMAKE_CURRENT_LIST_DIR}/testdata"
+         UNIT_TESTS
+         ECLIPSE_DE440_TEST_PATH="${CMAKE_SOURCE_DIR}/eclipse/data/de440s.bsp"
+diff --git a/test/lunar_ui_smoke_tests.cpp b/test/lunar_ui_smoke_tests.cpp
+index c16e2ef..967d2f1 100644
+--- a/test/lunar_ui_smoke_tests.cpp
++++ b/test/lunar_ui_smoke_tests.cpp
+@@ -848,12 +848,13 @@ TEST(LunarUiSmoke, TimeEntryAndResultModesPreserveRecordedInputs) {
+       auto* showEcliptic = FindPlannerControl<wxCheckBox>(bodiesPage,
+           [](wxCheckBox* c) { return c->GetLabel() == "Show ecliptic"; });
+       auto* showMoonPath = FindPlannerControl<wxCheckBox>(bodiesPage,
+-          [](wxCheckBox* c) { return c->GetLabel() == "Show Moon path (SHA/Dec)"; });
++          [](wxCheckBox* c) { return c->GetName() == "PlannerShowMoonPath"; });
+       ASSERT_NE(planningMode, nullptr);
+       EXPECT_EQ(3, planningMode->GetCount());
+       EXPECT_EQ(wxNOT_FOUND, planningMode->FindString("Show All"));
+       ASSERT_NE(showEcliptic, nullptr);
+       ASSERT_NE(showMoonPath, nullptr);
++      EXPECT_TRUE(showMoonPath->GetLabel().Contains("SHA/Dec"));
+       EXPECT_FALSE(showMoonPath->IsEnabled());
+       auto* lunarPairs = FindListWithColumn(bodiesPage, "Moon + body");
+       ASSERT_NE(lunarPairs, nullptr);
+@@ -926,6 +927,10 @@ TEST(LunarUiSmoke, TimeEntryAndResultModesPreserveRecordedInputs) {
+               notebook->GetPageText(0) == "Local sky") plotNotebook = notebook;
+       ASSERT_NE(plotNotebook, nullptr);
+       plotNotebook->SetSelection(1);
++      wxBookCtrlEvent skyChanged(wxEVT_NOTEBOOK_PAGE_CHANGED,
++                                plotNotebook->GetId(), 1, 0);
++      skyChanged.SetEventObject(plotNotebook);
++      plotNotebook->ProcessWindowEvent(skyChanged);
+       EXPECT_TRUE(showMoonPath->IsEnabled());
+       for (int i = 0; i < 6; ++i) { wxTheApp->Yield(); wxMilliSleep(20); }
+       for (int mask = 0; mask < 4; ++mask) {
+diff --git a/test/lunar_usno_session_tests.cpp b/test/lunar_usno_session_tests.cpp
+index 8aa5ab9..f4272ca 100644
+--- a/test/lunar_usno_session_tests.cpp
++++ b/test/lunar_usno_session_tests.cpp
+@@ -14,8 +14,8 @@ Result SolveAndroid(const std::vector<SessionObservation>& observations,
+ // ephemerides rather than generating observations with the model under test.
+ TEST(LunarUsnoSession, PublicGreenwichClockAndJointReference) {
+   TiXmlDocument xml(
+-      TESTDATA
+-      "/../../validation/android-usno-greenwich-20240621/session-sights.xml");
++      CELESTIAL_SOURCE_DIR
++      "/validation/android-usno-greenwich-20240621/session-sights.xml");
+   ASSERT_TRUE(xml.LoadFile());
+   std::vector<std::shared_ptr<Sight>> retained;
+   std::vector<lunar_session::SessionObservation> entries;
+diff --git a/test/numerical_audit_tests.cpp b/test/numerical_audit_tests.cpp
+index 4e1f5ae..519ae4f 100644
+--- a/test/numerical_audit_tests.cpp
++++ b/test/numerical_audit_tests.cpp
+@@ -298,3 +298,33 @@ TEST(NumericalAudit, PlannerUtcAndShipZoneEntrySurviveComputerDaylightSavingGaps
+   EXPECT_FALSE(ParseNauticalPlannerInstant("2026-03-29", "24:00:00",
+       PlannerTimeBasis::Utc, 0, &ship));
+ }
++
++TEST(NumericalAudit, RecordedUtcPreservesHistoricalAndFutureEpochs) {
++  // Independently tabulated Unix milliseconds, including the failing Debian
++  // 12 lunar reference epoch, leap-century rules and fractional seconds.
++  struct Row { const char* recorded; long long epoch; };
++  for (const auto& row : {
++      Row{"1965-01-02T03:04:05", -157668954875LL},
++      Row{"2000-02-29T16:24:06", 951841446125LL},
++      Row{"2038-01-19T03:14:08", 2147483648125LL},
++      Row{"2062-03-14T16:24:06", 2909579046125LL},
++      Row{"2062-07-14T16:24:06", 2920119846125LL},
++      Row{"2100-03-01T00:00:00", 4107542400125LL},
++      Row{"2200-12-31T23:59:59", 7289654399125LL}}) {
++    SCOPED_TRACE(row.recorded);
++    wxDateTime recorded;
++    ASSERT_TRUE(recorded.ParseISOCombined(row.recorded));
++    recorded.SetMillisecond(125);
++    const auto instant = UtcDateTime::ToInstant(recorded);
++    ASSERT_TRUE(instant.IsValid());
++    EXPECT_EQ(instant.GetValue().GetValue(), row.epoch);
++    EXPECT_EQ(instant.Format("%Y-%m-%dT%H:%M:%S", wxDateTime::UTC),
++              row.recorded);
++    const auto restored = UtcDateTime::FromInstant(instant);
++    EXPECT_EQ(restored.FormatISOCombined(), row.recorded);
++    EXPECT_EQ(restored.GetMillisecond(), 125);
++    EXPECT_EQ(UtcDateTime::ToInstant(restored), instant);
++    EXPECT_EQ(UtcDateTime::ToInstant(UtcDateTime::AddSeconds(recorded, 1.25))
++                  .GetValue().GetValue(), row.epoch + 1250);
++  }
++}

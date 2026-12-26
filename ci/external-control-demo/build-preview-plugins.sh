@@ -43,6 +43,7 @@ companions)
   fetch pob220/climatology_pi climatology_pi d77a0e80930bda0d3e786ca7767b33f9e9f406d4
   "$tools/package-climatology-linux.sh" climatology_pi climate-build plugins/climatology.tar.gz "$EXPECTED_ELF_MACHINE"
   fetch rgleason/celestial_navigation_pi celestial_navigation_pi b572b1823dc4a389a36fc868c65a83190aa700fe
+  git -C celestial_navigation_pi apply "$PWD/../ci/external-control-demo/celestial-2919-debian.patch"
   curl -fLsS --retry 3 https://github.com/pob220/celestial_navigation_pi/releases/download/eclipse-data-2026.1/de440s.bsp -o celestial_navigation_pi/eclipse/data/de440s.bsp
   echo 'c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2  celestial_navigation_pi/eclipse/data/de440s.bsp' | sha256sum -c
   "$tools/package-celestial-linux.sh" celestial_navigation_pi cel-build plugins/celestial-navigation.tar.gz "$EXPECTED_ELF_MACHINE"
