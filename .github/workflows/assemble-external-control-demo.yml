@@ -95,6 +95,7 @@ jobs:
           "$pixbuf_query" --update-cache
           grep -Eq 'libpixbufloader[-_]svg\.so' \
             /usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/gdk-pixbuf-2.0/2.10.0/loaders.cache
+          if [[ -n "${{ inputs.published_bundle_sha256 }}" ]]; then exit 0; fi
           build_venv="$RUNNER_TEMP/preview-build-venv"
           python3 -m venv "$build_venv"
           "$build_venv/bin/python" -m pip install \
@@ -175,7 +176,7 @@ jobs:
           cp "$xgrib_archive" inputs/plugins/xgrib.tar.gz
       - name: Build and test exact chart-aware xWeatherRouting source
         shell: bash
-        if: ${{ inputs.candidate_run_id == '' }}
+        if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 == '' }}
         env:
           CIRCLE_PROJECT_REPONAME: xweather_routing_pi
           WEATHER_ROUTING_CI_XWEATHER: 'true'
@@ -261,6 +262,31 @@ jobs:
               inputs/plugins/celestial-navigation.tar.gz \
               inputs/opencpn-scheduler \
               candidate "$DEMO_PLATFORM" "$EXPECTED_UNAME"
+
+      - name: Fetch tested routing plugins for this architecture
+        if: ${{ inputs.published_bundle_sha256 != '' && inputs.candidate_run_id == '' }}
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          name: ${{ inputs.platform }}-routing
+          path: inputs/plugins
+          run-id: 51869315058
+      - name: Fetch tested companion plugins for this architecture
+        if: ${{ inputs.published_bundle_sha256 != '' && inputs.candidate_run_id == '' }}
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          name: ${{ inputs.platform }}-companions
+          path: inputs/plugins
+          run-id: 51870048554
+      - name: Fetch tested forecast plugins for this architecture
+        if: ${{ inputs.published_bundle_sha256 != '' && inputs.candidate_run_id == '' }}
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          name: ${{ inputs.platform }}-forecast
+          path: inputs/plugins
+          run-id: 51869515239
       - name: Refresh the qualified published bundle
         if: ${{ inputs.candidate_run_id == '' && inputs.published_bundle_sha256 != '' }}
         env:

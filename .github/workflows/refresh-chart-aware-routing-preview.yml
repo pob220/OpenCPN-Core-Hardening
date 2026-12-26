@@ -3,7 +3,12 @@ name: Refresh chart-aware routing preview
 
 on:
   push:
-    branches: [preview/bundle-1.48.7-20261204]
+    branches: [preview/bundle-20261226]
+    paths:
+      - .github/workflows/refresh-chart-aware-routing-preview.yml
+      - .github/workflows/assemble-external-control-demo.yml
+      - tools/external-control-demo/**
+      - ci/external-control-demo/route-test/**
 
 concurrency:
   group: refresh-chart-aware-routing-preview
@@ -22,21 +27,21 @@ jobs:
             runner: ubuntu-24.04-arm
             uname: aarch64
             machine: AArch64
-            sha256: f39ccd81bb2b458901ee14b36f858bc42f5e3f1842c169302d67b95ac43d7d7a
+            sha256: e7421e834fa4acae772bb3267f0d0d811618d1c518377428b9b83bec5ffca663
           - platform: debian12-x86_64
             target: bookworm
             image: debian:bookworm
             runner: ubuntu-24.04
             uname: x86_64
             machine: Advanced Micro Devices X86-64
-            sha256: 34e61056d8b2c34df97f4521056b10166e6f7c906900b2e2523379ab73282e9e
+            sha256: 867dd8346bf45c90af9e00af79fc1c05f42b7846d131b34d26c4c1677659c904
           - platform: debian13-x86_64
             target: trixie
             image: debian:trixie
             runner: ubuntu-24.04
             uname: x86_64
             machine: Advanced Micro Devices X86-64
-            sha256: 26891328b2fd634dc2de16ba5bd2c53e1369cf6b02413e651420c8d35be879aa
+            sha256: a88812689e7dde206670b53ed095e8ddaa914f7dd96b9bab158c3d5f1459d839
     uses: ./.github/workflows/assemble-external-control-demo.yml
     with:
       platform: ${{ matrix.platform }}
@@ -46,8 +51,8 @@ jobs:
       expected_uname: ${{ matrix.uname }}
       expected_machine: ${{ matrix.machine }}
       parallel_jobs: '3'
-      release_date: '2026-12-04'
+      release_date: '2026-12-26'
       core_run_id: ''
       published_bundle_sha256: ${{ matrix.sha256 }}
-      routing_revision: e51d16b6a81893ef860deda69ac94237a2575086
-      routing_version: '1.48.7'
+      routing_revision: 52aeb0f0dd3c795a2fe44e7685c6f7bad688fb61
+      routing_version: '1.52.6'

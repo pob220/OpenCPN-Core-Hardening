@@ -182,10 +182,10 @@ grep -q 'requests additional fail-closed safety' \
 grep -q 'eclipse-data-2026.1' \
   "$install_dir/docs/CELESTIAL-ECLIPSE-DATA.md" ||
   fail 'Celestial eclipse-data guidance does not link the pinned data release'
-grep -q '2.9.12.0 at cdb7ed4e46a1cb9373c30eb449011e0bac19eae8' \
+grep -q '2.9.19.0 at b572b1823dc4a389a36fc868c65a83190aa700fe' \
   "$install_dir/docs/COMPONENTS.md" ||
-  fail 'component manifest does not identify reviewed Celestial Navigation 2.9.12.0'
-grep -q 'tree/cdb7ed4e46a1cb9373c30eb449011e0bac19eae8' \
+  fail 'component manifest does not identify reviewed Celestial Navigation 2.9.19.0'
+grep -q 'tree/b572b1823dc4a389a36fc868c65a83190aa700fe' \
   "$install_dir/docs/CELESTIAL-ECLIPSE-DATA.md" ||
   fail 'Celestial guidance does not link the exact reviewed source revision'
 [[ -d "$install_dir/usr/local/share/opencpn/plugins/celestial_navigation_pi/data/compact" ]] ||
@@ -291,6 +291,9 @@ if [[ ${RUN_GUI_SMOKE:-0} == 1 ]]; then
     [[ -n ${DISPLAY:-} ]] || fail 'xvfb-run is unavailable and no display is active'
     smoke_display=()
   fi
+  XDG_RUNTIME_DIR="$work_dir/runtime" GDK_PIXBUF_MODULE_FILE="$pixbuf_cache" \
+    dbus-run-session -- "${smoke_display[@]}" python3 -u \
+      "$source_root/ci/external-control-demo/route-test/check.py" "$install_dir"
   setsid env XDG_RUNTIME_DIR="$work_dir/runtime" \
     GDK_PIXBUF_MODULE_FILE="$pixbuf_cache" \
     OCPN_EXTERNAL_CONTROL_DEMO_QUALIFICATION=1 \
@@ -332,7 +335,8 @@ plugin_dir = root / 'usr/local/lib/opencpn'
 searches = [line.split('PluginLoader: loading plugins from ', 1)[1].strip()
             for line in log.splitlines() if 'PluginLoader: loading plugins from ' in line]
 assert searches and all(path == str(plugin_dir) for path in searches), searches
-assert f'Loading PlugIn: {plugin_dir}/libxweather_routing_pi.so' in log
+for plugin in ('xweather_routing', 'xgrib', 'climatology', 'polar', 'celestial_navigation', 'o-charts'):
+    assert f'Loading PlugIn: {plugin_dir}/lib{plugin}_pi.so' in log, plugin
 assert f'WR_BUILD version={sys.argv[2]} api=1.21' in log
 data_paths = [line for line in log.splitlines() if 'Using plugin data path:' in line]
 assert data_paths and all('/.local/' not in line for line in data_paths), data_paths
